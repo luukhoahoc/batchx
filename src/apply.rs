@@ -1175,6 +1175,9 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
         .is_some_and(|r| r.kept.is_empty())
         .then(|| retry.id())
         .flatten();
+    // Shown only when the batch was reverted and can be resumed. A fresh apply of only the fix
+    // would drop the other edits, so the hint names the patch that keeps them.
+    const RESUME_HINT: &str = "Nothing was written: the batch was reverted. Fix only the failed op or check with {\"resume\": \"<retry>\", \"patch\": [...]}, for example add a missing edit with {\"set\": \"/edits/-\", \"value\": {...}}. Keep the other edits and keep verify; do not send a new apply with only the fix.";
     if !skipped.is_empty() {
         crate::telemetry::note("skipped", skipped.len());
     }
@@ -1200,6 +1203,7 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
             "skipped": (!skipped.is_empty()).then_some(&skipped),
             "notes": (!notes.is_empty()).then_some(&notes),
             "retry": retry_id,
+            "resume_hint": retry_id.is_some().then_some(RESUME_HINT),
             "diff": req.diff.then(|| render_diffs(&staged)),
         }),
     )?;

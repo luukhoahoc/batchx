@@ -3976,6 +3976,38 @@ fn a_reverted_verify_failure_is_resumable_and_a_kept_one_is_not() {
 }
 
 #[test]
+fn a_reverted_verify_failure_hint_resumes_by_appending_the_missing_edit() {
+    let d = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write(d.path(), "a.ts", "one\n");
+    write(d.path(), "b.ts", "x\n");
+    let req = serde_json::json!({
+        "root": root(&d),
+        "edits": [{"file": "a.ts", "ops": [{"old": "one", "new": "two"}]}],
+        "verify": ["grep -q y b.ts"],
+        "on_verify_fail": "revert"
+    });
+    let (code, v) = apply_in_state(req, state.path());
+    assert_eq!(code, 3, "{v}");
+    assert_eq!(read(d.path(), "a.ts"), "one\n");
+    assert!(
+        v["resume_hint"].as_str().unwrap().contains("/edits/-"),
+        "{v}"
+    );
+    let retry = v["retry"].as_str().expect("retry id").to_owned();
+    // The hint's fix: append the missing edit, keep the first one in the batch.
+    let (code, v) = apply_in_state(
+        serde_json::json!({"resume": retry, "patch": [
+            {"set": "/edits/-", "value": {"file": "b.ts", "ops": [{"old": "x", "new": "y"}]}}
+        ]}),
+        state.path(),
+    );
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(read(d.path(), "a.ts"), "two\n");
+    assert_eq!(read(d.path(), "b.ts"), "y\n");
+}
+
+#[test]
 fn partial_writes_the_good_files_and_lists_the_rest() {
     let d = tempfile::tempdir().unwrap();
     write(d.path(), "good.ts", "a\n");
