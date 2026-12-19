@@ -767,6 +767,10 @@ impl Retry {
     }
 }
 
+/// Shown with an apply parse error. Agents put `verify` inside an edit, or misspelled an op key, and the
+/// error named only the fields of the struct that failed. Must stay valid for `ApplyRequest`.
+const APPLY_SHAPE: &str = r#"{"edits":[{"file":"a.ts","ops":[{"old":"x","new":"y"}]}],"verify":["npm test"],"on_verify_fail":"revert"}"#;
+
 pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
     let mut value: Value = serde_json::from_str(raw).context("invalid apply request JSON")?;
     let mut notes: Vec<String> = Vec::new();
@@ -777,8 +781,9 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
     if !notes.is_empty() {
         crate::telemetry::note("normalized", notes.len());
     }
-    let mut req: ApplyRequest =
-        serde_json::from_value(value.clone()).context("invalid apply request JSON")?;
+    let mut req: ApplyRequest = serde_json::from_value(value.clone()).map_err(|e| {
+        anyhow::anyhow!("invalid apply request JSON: {e}. Valid shape: {APPLY_SHAPE}")
+    })?;
     let root = crate::guard::resolve_root(&req.root)?;
     if let Some(map) = value.as_object_mut() {
         map.insert("root".into(), serde_json::json!(root));
@@ -2577,4 +2582,23 @@ fn run_verify(root: &Path, cmd: &str) -> Result<VerifyReport> {
         exit: out.exit,
         tail: tail.join("\n"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_apply_error_shows_a_shape_that_parses() {
+        let mut out = Vec::new();
+        let err = run(
+            r#"{"edits":[{"file":"a.ts","ops":[{"old":"x","new":"y"}],"verify":["npm test"]}]}"#,
+            &mut out,
+        )
+        .expect_err("verify inside an edit must fail to parse");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("unknown field `verify`"), "{msg}");
+        let shape = msg.split("Valid shape: ").nth(1).expect("shape in message");
+        serde_json::from_str::<ApplyRequest>(shape).expect("the shown shape must parse");
+    }
 }
