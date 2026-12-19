@@ -171,8 +171,13 @@ impl ProbeResult {
     }
 }
 
+/// Shown with a probe parse error: agents guessed grep-style keys (`search`, `lines`, `glob` on the
+/// wrong item) and the error only named the top-level fields. Must stay valid for `ProbeRequest`.
+const SHAPE: &str = r#"{"reads":[{"file":"src/a.rs","start":1,"end":40}],"searches":[{"pattern":"fn main","literal":true}],"files":[{"glob":"**/*.rs","limit":50}],"ls":["src"]}"#;
+
 pub fn collect(raw: &str) -> Result<ProbeResult> {
-    let req: ProbeRequest = serde_json::from_str(raw).context("invalid probe request JSON")?;
+    let req: ProbeRequest = serde_json::from_str(raw)
+        .map_err(|e| anyhow::anyhow!("invalid probe request JSON: {e}. Valid shape: {SHAPE}"))?;
     let root = crate::guard::resolve_root(&req.root)?;
     let mut out = Out {
         buf: String::new(),
@@ -760,5 +765,21 @@ fn emit_hits(body: &mut Vec<String>, shown: &str, lines: &[&str], hits: &[usize]
             };
             body.push(format!("{shown}{sep}{}{sep}{line}", i + 1));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_error_shows_a_shape_that_parses() {
+        let err = collect(r#"{"searches":[{"search":"x"}]}"#)
+            .err()
+            .expect("unknown field must fail");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("unknown field `search`"), "{msg}");
+        let shape = msg.split("Valid shape: ").nth(1).expect("shape in message");
+        serde_json::from_str::<ProbeRequest>(shape).expect("the shown shape must parse");
     }
 }
