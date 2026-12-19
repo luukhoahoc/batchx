@@ -33,7 +33,7 @@ pub fn tool_description(name: &str, surface: Surface) -> Option<&'static str> {
         (Surface::Full, _) => None,
         (_, "probe") => Some("Read files and search in one call"),
         (Surface::Core, "apply") => Some(
-            "Edit files in one transaction: every op is checked before anything is written, and a miss aborts the batch. A success returns after_tags (next if_match per file); an abort returns `retry` and `at` pointers: send {resume, patch} to fix it without resending",
+            "Edit files in one transaction: every op is checked before anything is written, and a miss aborts the batch. A success returns after_tags (next if_match per file). An abort, or a verify failure that reverted the files, returns `retry` (and `at` pointers for an abort): send {resume: retry, patch} to fix only the failed op or check, without resending the edits",
         ),
         (Surface::Edit, "apply") => Some(
             "Edit files in one transaction: every op is checked before anything is written, and a miss aborts the batch",

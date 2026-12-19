@@ -2637,6 +2637,16 @@ fn mcp_core_and_edit_list_a_small_schema_but_accept_every_field() {
     );
     // `resume` is a way to call apply without `edits`, so nothing is required.
     assert!(core[1]["inputSchema"]["required"].is_null());
+    // After a reverted verify failure the model must learn that `retry` + `resume` is the fix, not a full resend.
+    let core_apply_desc = core[1]["description"].as_str().unwrap();
+    assert!(
+        core_apply_desc.contains("verify failure"),
+        "{core_apply_desc}"
+    );
+    assert!(
+        core_apply_desc.contains("{resume: retry, patch}"),
+        "{core_apply_desc}"
+    );
     // Tools a surface does not list are refused.
     let r = mcp_session(
         &["mcp", "--root", &root(&d), "--surface", "edit"],
