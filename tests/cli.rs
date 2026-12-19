@@ -4092,3 +4092,25 @@ fn the_call_log_feeds_stats_and_can_be_turned_off() {
     batchx_env(&["apply"], &good, &off);
     assert!(!quiet.path().join("batchx/calls.jsonl").exists());
 }
+
+#[test]
+fn a_no_op_or_empty_old_names_its_own_fix() {
+    let d = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write(d.path(), "a.ts", "one\n");
+    let (code, v) = apply_in_state(
+        serde_json::json!({"root": root(&d), "edits": [{"file": "a.ts", "ops": [{"old": "one", "new": "one"}]}]}),
+        state.path(),
+    );
+    assert_ne!(code, 0, "{v}");
+    let hint = v["errors"][0]["hint"].as_str().unwrap();
+    assert!(hint.contains("identical"), "{hint}");
+    assert_eq!(read(d.path(), "a.ts"), "one\n");
+    let (code, v) = apply_in_state(
+        serde_json::json!({"root": root(&d), "edits": [{"file": "a.ts", "ops": [{"old": "", "new": "x"}]}]}),
+        state.path(),
+    );
+    assert_ne!(code, 0, "{v}");
+    let hint = v["errors"][0]["hint"].as_str().unwrap();
+    assert!(hint.contains("old is empty"), "{hint}");
+}

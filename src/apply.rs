@@ -1726,10 +1726,18 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
             }
         };
         if old_raw.is_empty() || old_raw == new_raw || expect == Expect::Exactly(0) {
+            // Say which of the three it is: a generic message did not stop agents resending old == new.
+            let hint = if old_raw.is_empty() {
+                "old is empty: send the exact text to change, or use before/after to insert"
+            } else if old_raw == new_raw {
+                "old and new are identical, so nothing would change: send the new text you intend, or drop this op"
+            } else {
+                "count 0 matches nothing: use count >= 1"
+            };
             errs.push(OpError {
                 op: Some(i),
                 kind: "empty_or_noop".into(),
-                hint: Some("old must be non-empty, the edit must change it, count >= 1".into()),
+                hint: Some(hint.into()),
                 ..file_error(&g.rel, "", None)
             });
             continue;
