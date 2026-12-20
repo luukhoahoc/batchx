@@ -36,23 +36,31 @@ fn timeout() -> Option<Duration> {
 /// Runs `script` with `sh -c` in `root`, stdin closed, stdout and stderr (the script merges them) captured.
 pub fn run(root: &Path, script: &str) -> io::Result<Outcome> {
     let mut command = Command::new("sh");
+    command.arg("-c").arg(script);
+    capture(root, command)
+}
+
+/// Starts `command` in `root` and collects its output until it exits, times out, or batchx is signalled.
+fn capture(root: &Path, mut command: Command) -> io::Result<Outcome> {
+    // One pipe carries stdout and stderr, as `exec 2>&1` does in the shell form, so their order holds.
+    let (reader, writer) = io::pipe()?;
     command
-        .arg("-c")
-        .arg(script)
         .current_dir(root)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stdout(writer.try_clone()?)
+        .stderr(writer);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
     let mut child = command.spawn()?;
+    // The parent's copies of the write end must close, or the reader never sees end of file.
+    drop(command);
     #[cfg(unix)]
     let _guard = group::enter(child.id());
 
-    let mut pipe = child.stdout.take().expect("stdout is piped");
+    let mut pipe = reader;
     let sink = Arc::new(Mutex::new((Vec::<u8>::new(), 0usize)));
     let writer = Arc::clone(&sink);
     let (done, drained) = mpsc::channel();
@@ -173,5 +181,17 @@ mod group {
                 unsafe { libc::kill(-pid, libc::SIGKILL) };
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdout_and_stderr_arrive_in_one_stream_in_order() {
+        let out = run(Path::new("."), "echo one; echo two >&2; echo three").unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.output), "one\ntwo\nthree\n");
+        assert_eq!(out.exit, Some(0));
     }
 }
