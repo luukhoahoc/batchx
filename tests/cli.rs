@@ -4114,3 +4114,87 @@ fn a_no_op_or_empty_old_names_its_own_fix() {
     let hint = v["errors"][0]["hint"].as_str().unwrap();
     assert!(hint.contains("old is empty"), "{hint}");
 }
+
+#[test]
+fn argv_verify_runs_without_a_shell_and_expands_touched_once() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a.txt", "one\n");
+    write(d.path(), "b.txt", "two\n");
+    let (code, v) = apply(serde_json::json!({
+        "root": root(&d),
+        "edits": [
+            {"file": "a.txt", "ops": [{"old": "one", "new": "1"}]},
+            {"file": "b.txt", "ops": [{"old": "two", "new": "2"}]}
+        ],
+        "verify": [["echo", "$HOME", "x|y", "{touched}"]]
+    }));
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["status"], "applied", "{v}");
+    assert_eq!(v["verify"][0]["tail"], "$HOME x|y a.txt b.txt", "{v}");
+    assert_eq!(read(d.path(), "a.txt"), "1\n");
+    assert_eq!(read(d.path(), "b.txt"), "2\n");
+}
+
+#[test]
+fn argv_verify_failure_reverts_like_a_shell_check() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a.txt", "one\n");
+    let (code, v) = apply(serde_json::json!({
+        "root": root(&d),
+        "edits": [{"file": "a.txt", "ops": [{"old": "one", "new": "1"}]}],
+        "verify": [["false"]],
+        "on_verify_fail": "revert"
+    }));
+    assert_eq!(code, 3, "{v}");
+    assert_eq!(v["status"], "verify_failed", "{v}");
+    assert_eq!(v["reverted"], 1, "{v}");
+    assert_eq!(v["verify"][0]["exit"], 1, "{v}");
+    assert_eq!(v["verify"][0]["cmd"], "false", "{v}");
+    assert_eq!(read(d.path(), "a.txt"), "one\n");
+}
+
+#[test]
+fn argv_verify_missing_program_is_a_failed_check_and_reverts() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a.txt", "one\n");
+    let (code, v) = apply(serde_json::json!({
+        "root": root(&d),
+        "edits": [{"file": "a.txt", "ops": [{"old": "one", "new": "1"}]}],
+        "verify": [["batchx-no-such-checker", "{touched}"]],
+        "on_verify_fail": "revert"
+    }));
+    assert_eq!(code, 3, "{v}");
+    assert_eq!(v["status"], "verify_failed", "{v}");
+    assert!(v["verify"][0]["exit"].is_null(), "{v}");
+    let tail = v["verify"][0]["tail"].as_str().unwrap();
+    assert!(tail.contains("failed to spawn verify command"), "{v}");
+    assert_eq!(read(d.path(), "a.txt"), "one\n");
+}
+
+#[test]
+fn argv_verify_is_checked_before_anything_is_written() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a.txt", "one\n");
+    let cases = [
+        (serde_json::json!([[]]), "needs a program"),
+        (
+            serde_json::json!([["{touched}"]]),
+            "cannot use {touched} as its program",
+        ),
+        (
+            serde_json::json!([["echo", "x{touched}"]]),
+            "must be a whole item",
+        ),
+    ];
+    for (verify, hint) in cases {
+        let req = serde_json::json!({
+            "root": root(&d),
+            "edits": [{"file": "a.txt", "ops": [{"old": "one", "new": "1"}]}],
+            "verify": verify
+        });
+        let (code, out, err) = batchx(&["apply"], &req.to_string());
+        assert_ne!(code, 0, "{out}{err}");
+        assert!(err.contains(hint), "{err}");
+        assert_eq!(read(d.path(), "a.txt"), "one\n");
+    }
+}

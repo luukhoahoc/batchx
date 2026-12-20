@@ -11,7 +11,7 @@
 use crate::file_lock;
 use crate::guard::{
     cap_bytes, head, is_git_internal, is_secret_path, looks_binary, rel, resolve_in_root,
-    resolve_new_in_root,
+    resolve_new_in_root, shell_quote,
 };
 use crate::json_edit::JsonOp;
 use crate::snapshot;
@@ -75,6 +75,14 @@ const CONTEXT_BONUS: f32 = 0.05;
 const TIE_EPS: f32 = 0.005;
 const ALSO_AT_MAX: usize = 4;
 
+/// One `verify` entry: a shell command line, or `[program, args...]` run without a shell.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum VerifyCmd {
+    Shell(String),
+    Argv(Vec<String>),
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ApplyRequest {
@@ -101,7 +109,7 @@ struct ApplyRequest {
     #[serde(default, deserialize_with = "supplied")]
     replace: Option<Vec<ReplacementGroup>>,
     #[serde(default)]
-    verify: Vec<String>,
+    verify: Vec<VerifyCmd>,
     #[serde(default)]
     journal: bool,
     /// Write the files whose edits check out and report the others in `skipped`, instead of
@@ -791,6 +799,7 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
     }
     let retry = Retry(value);
     let edits = req.take_edits()?;
+    check_verify(&req.verify)?;
     let mut seen = BTreeSet::new();
 
     // Resolve and group by canonical path so two entries for one file apply in order to one buffer.
@@ -1132,16 +1141,26 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
         .map(|s| crate::guard::path_arg(&s.rel))
         .collect::<Vec<_>>()
         .join(" ");
+    let touched_items: Vec<String> = staged
+        .iter()
+        .filter(|s| s.updated.is_some())
+        .map(|s| arg_path(&s.rel))
+        .collect();
     let mut verify = Vec::new();
     let mut failed = false;
     let verify_started = std::time::Instant::now();
     for tpl in &req.verify {
-        let command = tpl.replace("{touched}", &touched);
-        let mut report = run_verify(&root, &command).unwrap_or_else(|e| VerifyReport {
-            cmd: Some(command),
-            exit: None,
-            tail: e.to_string(),
-        });
+        let mut report = match tpl {
+            VerifyCmd::Shell(line) => {
+                let command = line.replace("{touched}", &touched);
+                run_verify(&root, &command).unwrap_or_else(|e| VerifyReport {
+                    cmd: Some(command),
+                    exit: None,
+                    tail: e.to_string(),
+                })
+            }
+            VerifyCmd::Argv(argv) => run_verify_argv(&root, argv, &touched_items),
+        };
         failed = report.exit != Some(0);
         if !failed && req.verify_output == VerifyOutput::OnFail {
             report.tail.clear();
@@ -2607,6 +2626,11 @@ fn run_verify(root: &Path, cmd: &str) -> Result<VerifyReport> {
     );
     let out = crate::verify::run(root, &script)
         .with_context(|| format!("failed to spawn verify command: {cmd}"))?;
+    Ok(verify_report(out, cmd))
+}
+
+/// The report for one finished verify command: its exit status and the last lines of its output.
+fn verify_report(out: crate::verify::Outcome, cmd: &str) -> VerifyReport {
     let text = String::from_utf8_lossy(&out.output);
     let lines: Vec<&str> = text.lines().collect();
     let shown_from = lines.len().saturating_sub(VERIFY_TAIL_LINES);
@@ -2626,11 +2650,73 @@ fn run_verify(root: &Path, cmd: &str) -> Result<VerifyReport> {
             limit.as_secs()
         ));
     }
-    Ok(VerifyReport {
+    VerifyReport {
         cmd: (out.exit != Some(0)).then(|| cmd.to_string()),
         exit: out.exit,
         tail: tail.join("\n"),
-    })
+    }
+}
+
+const TOUCHED: &str = "{touched}";
+
+/// Runs an argv verify command without a shell. An item that is exactly `{touched}` becomes one
+/// argument per written path. The report shows the command quoted the way a shell would print it.
+fn run_verify_argv(root: &Path, argv: &[String], touched: &[String]) -> VerifyReport {
+    let words: Vec<String> = argv
+        .iter()
+        .flat_map(|item| {
+            if item == TOUCHED {
+                touched.to_vec()
+            } else {
+                vec![item.clone()]
+            }
+        })
+        .collect();
+    let shown = words
+        .iter()
+        .map(|w| shell_quote(w))
+        .collect::<Vec<_>>()
+        .join(" ");
+    match crate::verify::run_argv(root, &words) {
+        Ok(out) => verify_report(out, &shown),
+        Err(e) => VerifyReport {
+            cmd: Some(shown.clone()),
+            exit: None,
+            tail: format!("failed to spawn verify command: {shown}: {e}"),
+        },
+    }
+}
+
+/// Rejects an argv `verify` that could not run, before anything is written.
+fn check_verify(cmds: &[VerifyCmd]) -> Result<()> {
+    for cmd in cmds {
+        let VerifyCmd::Argv(argv) = cmd else {
+            continue;
+        };
+        match argv.first() {
+            None => bail!("argv `verify` needs a program name, e.g. cargo"),
+            Some(program) if program == TOUCHED => {
+                bail!("argv `verify` cannot use {{touched}} as its program")
+            }
+            Some(_) => {}
+        }
+        if argv
+            .iter()
+            .any(|item| item != TOUCHED && item.contains(TOUCHED))
+        {
+            bail!("argv `verify`: {{touched}} must be a whole item, not part of one");
+        }
+    }
+    Ok(())
+}
+
+/// Argv form of a written path. A name starting with `-` gets `./`, as in the shell form.
+fn arg_path(rel: &str) -> String {
+    if rel.starts_with('-') {
+        format!("./{rel}")
+    } else {
+        rel.to_string()
+    }
 }
 
 #[cfg(test)]

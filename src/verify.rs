@@ -40,6 +40,16 @@ pub fn run(root: &Path, script: &str) -> io::Result<Outcome> {
     capture(root, command)
 }
 
+/// Runs `argv[0]` with the rest as its arguments and no shell, so nothing in them is expanded or split.
+pub fn run_argv(root: &Path, argv: &[String]) -> io::Result<Outcome> {
+    let Some((program, args)) = argv.split_first() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty argv"));
+    };
+    let mut command = Command::new(program);
+    command.args(args);
+    capture(root, command)
+}
+
 /// Starts `command` in `root` and collects its output until it exits, times out, or batchx is signalled.
 fn capture(root: &Path, mut command: Command) -> io::Result<Outcome> {
     // One pipe carries stdout and stderr, as `exec 2>&1` does in the shell form, so their order holds.
