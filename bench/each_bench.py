@@ -21,7 +21,7 @@ else:
 
 CASES = [('S3', 25, 2, 'replace'), ('S4', 100, 1, 'replace'),
          ('I1', 25, 2, 'insert'), ('I2', 100, 1, 'insert'),
-         ('X1', 100, 1, 'replace'), ('X2', 100, 1, 'replace')]
+         ('X1', 100, 1, 'replace'), ('X2', 100, 1, 'replace'), ('X6', 20, 5, 'replace')]
 SEEDS = (20261213, 20261214)
 WARM = 'python-skill (warm kernel)'
 
@@ -43,7 +43,7 @@ def scenario(repo, case, seed, grouped_order=False):
             if not first or source.find(first) < 0 or source.find(first, source.find(first) + 1) >= 0 or count != 1:
                 raise ValueError(f'not a unique first line: {rel}')
             replacement = new if kind == 'insert' else new.split('\n')[0]
-            if sid in ('X1', 'X3'):
+            if sid in ('X1', 'X3', 'X6'):
                 replacement = '// removed'
             if sid == 'X2':
                 replacement = f'// removed {i}'
@@ -199,6 +199,7 @@ def main():
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--binary', type=Path, default=b.HERE.parent / 'target/release/batchx')
     ap.add_argument('--control', type=Path, help='optional previous batchx binary supporting below')
+    ap.add_argument('--cases', default='', help='comma-separated case ids to run, e.g. X1,X6')
     ctx = ap.parse_args()
     if ctx.grouped and (not ctx.control or not os.environ.get('PATCHLOOM')):
         ap.error('--grouped requires --control and PATCHLOOM')
@@ -226,10 +227,12 @@ def main():
     b.GENERATORS['each-control'] = b.GENERATORS['each'] = ('batchx', each)
     b.GENERATORS['tx'] = ('patchloom', lambda spec, root: patchloom(spec, False))
     b.GENERATORS['strict'] = ('patchloom', lambda spec, root: patchloom(spec, True))
-    cases_to_run = CASES
+    chosen = set(ctx.cases.split(',')) if ctx.cases else None
+    cases_to_run = [case for case in CASES if chosen is None or case[0] in chosen]
     if ctx.grouped:
-        cases_to_run = [case for case in CASES if case[0].startswith('X')]
-        cases_to_run += [('X3', 100, 1, 'replace'), ('X4', 100, 1, 'replace'), ('X5', 100, 1, 'replace')]
+        cases_to_run = [case for case in cases_to_run if case[0].startswith('X')]
+        cases_to_run += [c for c in [('X3', 100, 1, 'replace'), ('X4', 100, 1, 'replace'), ('X5', 100, 1, 'replace')]
+                         if chosen is None or c[0] in chosen]
         b.GENERATORS['replace'] = ('batchx', grouped)
         b.GENERATORS['singletons'] = ('batchx', lambda spec, root: grouped(spec, root, True))
         env['patchloom_sha256'] = hashlib.sha256(Path(b.PATCHLOOM).read_bytes()).hexdigest()
