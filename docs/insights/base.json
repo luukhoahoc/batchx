@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "name": "batchx",
+  "roots": {
+    "source": [
+      "bench/",
+      "scripts/",
+      "src/"
+    ],
+    "tests": [
+      "tests/"
+    ],
+    "docs": [
+      "README.md",
+      "TRIAL.md",
+      "bench/",
+      "docs/"
+    ]
+  },
+  "ignore": [],
+  "totals": {
+    "files": 1275,
+    "source": 33,
+    "tests": 1,
+    "docs": 26,
+    "lines": 19025,
+    "languages": [
+      {
+        "language": "rust",
+        "files": 22,
+        "lines": 14149
+      },
+      {
+        "language": "python",
+        "files": 10,
+        "lines": 4812
+      },
+      {
+        "language": "shell",
+        "files": 2,
+        "lines": 64
+      }
+    ]
+  },
+  "modules": [
+    {
+      "path": ".",
+      "name": "batchx",
+      "manifest": "Cargo.toml",
+      "purpose": "Transactional probe/edit engine for coding agents (JSON on stdin)",
+      "language": "rust",
+      "files": 34,
+      "tests": 1,
+      "lines": 19025,
+      "entry": [
+        "src/main.rs"
+      ],
+      "deps": [],
+      "dirs": [
+        {
+          "path": "src",
+          "files": 21
+        },
+        {
+          "path": "bench",
+          "files": 9
+        },
+        {
+          "path": "scripts",
+          "files": 2
+        },
+        {
+          "path": "tests",
+          "files": 1
+        }
+      ]
+    }
+  ],
+  "docs": [
+    {
+      "path": "README.md",
+      "title": "{\"status\":\"verify_failed\",\"files_written\":0,\"replacements\":2,\"reverted\":2,\"verify\":[{\"cmd\":\"grep -q 8080 server.ts\",\"ex…",
+      "kind": "readme"
+    },
+    {
+      "path": "bench/README.md",
+      "title": "batchx benchmarks",
+      "kind": "readme"
+    },
+    {
+      "path": "docs/plans/2026-12-13-001-feat-shared-edits-plan.md",
+      "title": "feat: shared edits on explicit targets",
+      "kind": "plan"
+    },
+    {
+      "path": "docs/plans/2026-12-13-002-feat-grouped-replacements-plan.md",
+      "title": "feat: grouped exact replacements",
+      "kind": "plan"
+    },
+    {
+      "path": "docs/plans/research/261213-1246-agent-batching.md",
+      "title": "Batchx: what should be batched, and what must stay ordered?",
+      "kind": "plan"
+    },
+    {
+      "path": "docs/reference.md",
+      "title": "batchx reference",
+      "kind": "guide"
+    },
+    {
+      "path": "TRIAL.md",
+      "title": "batchx trial log",
+      "kind": "other"
+    },
+    {
+      "path": "bench/RESULTS.md",
+      "title": "batchx benchmark results",
+      "kind": "other"
+    },
+    {
+      "path": "src/agent-rules.md",
+      "title": "agent-rules.md",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-drift-seed23/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-hard-seed21/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-hard-seed22/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-lean-drift-seed23/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-lean-hard-seed21/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-lean-hard-seed22/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-root-drift-seed23/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-root-hard-seed21/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/cli-root-hard-seed22/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/core-basic/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/core-drift/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/core-hard-before-verify-rule/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/core-hard/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/rules-skip-probe-seed-13/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/seed-11/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    },
+    {
+      "path": "bench/agent/seed-13/RESULTS.md",
+      "title": "Agentic edit eval",
+      "kind": "other"
+    }
+  ],
+  "topics": []
+}

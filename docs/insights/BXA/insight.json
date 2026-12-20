@@ -1,0 +1,161 @@
+{
+  "brief": {
+    "goal": "Reduce the time and peak memory cost of BatchX multi-file apply staging without weakening its transactional guarantees.",
+    "in_scope": [
+      "Borrow unchanged file text rather than cloning the original UTF-8 buffer.",
+      "Bound parallel staging and pre-write byte comparison memory.",
+      "Support argv-form verification commands without invoking a shell."
+    ],
+    "out_of_scope": [
+      "Rewriting the apply engine or changing copy/shutil behavior.",
+      "Removing locking, conflict checks, rollback, or durable mode.",
+      "Publishing, merging, or releasing changes."
+    ],
+    "sources": [
+      "https://github.com/LuuKhoaHoc/batchx/commit/765f0b6",
+      "https://github.com/LuuKhoaHoc/batchx/commit/7cf40c0",
+      "https://github.com/LuuKhoaHoc/batchx/commit/cfce348",
+      "https://github.com/LuuKhoaHoc/batchx/commit/2c804d8"
+    ]
+  },
+  "checks": [
+    {
+      "automated": "tests/cli.rs",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "checked_at": "2026-12-21T00:50:00+07:00",
+      "commit": "4662b30c1b2205f4aa6a1b7c3fe2a4ca196ff8fb",
+      "covers": [
+        "src/apply.rs",
+        "src/probe.rs",
+        "src/surface.rs",
+        "src/verify.rs",
+        "tests/cli.rs"
+      ],
+      "evidence": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/4662b30c1b2205f4aa6a1b7c3fe2a4ca196ff8fb"
+      ],
+      "how": "cargo test --test cli",
+      "id": "CHK-BXA-01",
+      "layer": "be",
+      "status": "pass",
+      "text": "The full CLI integration suite passes, including multi-file success, stale and duplicate anchors, overlap rejection, CRLF preservation, verify-failure rollback, shell-free argv verification, serial/parallel staging parity, and a write-error cleanup regression."
+    },
+    {
+      "automated": "cargo test --locked",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "checked_at": "2026-12-21T00:50:00+07:00",
+      "commit": "4662b30c1b2205f4aa6a1b7c3fe2a4ca196ff8fb",
+      "covers": [
+        "src/apply.rs",
+        "src/probe.rs",
+        "src/surface.rs",
+        "src/verify.rs",
+        "tests/cli.rs"
+      ],
+      "evidence": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/4662b30c1b2205f4aa6a1b7c3fe2a4ca196ff8fb"
+      ],
+      "how": "cargo fmt --check and cargo test --locked",
+      "id": "CHK-BXA-02",
+      "layer": "be",
+      "status": "pass",
+      "text": "The complete test suite passes, including the write-error cleanup regression."
+    },
+    {
+      "automated": "bench/bench.py",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "checked_at": "2026-12-21T00:39:00+07:00",
+      "commit": "7b1080e9da2a739851da593bf8e11431b81e28a6",
+      "covers": [
+        "src/apply.rs",
+        "bench/**"
+      ],
+      "evidence": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/7b1080e9da2a739851da593bf8e11431b81e28a6"
+      ],
+      "how": "same-fixture benchmark comparison",
+      "id": "CHK-BXA-03",
+      "layer": "be",
+      "status": "pass",
+      "text": "Same-fixture baseline comparison is complete: the 32-file, 286,774-byte/file workload with `git diff --check` measured 89.58 ms median at the baseline and 87.29 ms on the task branch over 21 runs; Python measured 56.58 ms and Patchloom was unavailable. The extra write-error regression was added after the committed task head."
+    }
+  ],
+  "decisions": [
+    {
+      "at": "2026-12-20T17:36:34Z",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "decision": "Keep the existing optimized staging changes on the task branch and compare baseline and optimized BatchX with the same 32-file workload and identical `git diff --check` verification.",
+      "id": "D-01",
+      "sources": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/765f0b6",
+        "https://github.com/LuuKhoaHoc/batchx/commit/7cf40c0",
+        "https://github.com/LuuKhoaHoc/batchx/commit/cfce348",
+        "https://github.com/LuuKhoaHoc/batchx/commit/2c804d8"
+      ],
+      "why": "The branch contains separate commits for borrowing untouched text, streaming pre-write byte checks, bounded staging and argv verification; comparison must hold fixture and verification constant to measure them credibly."
+    },
+    {
+      "at": "2026-12-20T17:40:08Z",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "decision": "Retain the existing argv-form verification API along with the optimization commits as task-owned changes.",
+      "id": "D-02",
+      "sources": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/7b1080e"
+      ],
+      "why": "The user explicitly confirmed the larger existing diff belonged to this task and said to keep it and continue."
+    },
+    {
+      "at": "2026-12-20T17:41:47Z",
+      "by": {
+        "harness": "opencode",
+        "kind": "agent",
+        "name": "gpt-6-luna",
+        "session": "current"
+      },
+      "decision": "Retain the argv-form verification API with the performance changes as work belonging to this task.",
+      "id": "D-03",
+      "sources": [
+        "https://github.com/LuuKhoaHoc/batchx/commit/7b1080e"
+      ],
+      "why": "This resolves the scope assumption directly with the user's confirmation; there is no longer an unresolved ownership question."
+    }
+  ],
+  "open_items": [
+    {
+      "id": "OI-01",
+      "kind": "assumption",
+      "owner": "user",
+      "resolution": "The user confirmed that the expanded existing diff belongs to this task and explicitly chose to keep it while continuing. (D-03)",
+      "status": "resolved",
+      "text": "The shell-free argv verification API, which is part of the committed task diff but beyond the original performance-only scope, is intentionally retained because it is required for argument-safe `git diff --check` verification and had already been accepted as task-owned work."
+    }
+  ],
+  "refs": [],
+  "topic": "BXA",
+  "version": 1
+}
