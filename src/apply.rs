@@ -205,9 +205,11 @@ impl ApplyRequest {
             // A model that applied first and now wants "check, then revert" lands here. Running the
             // check would revert nothing (this call wrote nothing), so say how to get what it wants.
             bail!(
-                "`verify` runs after this call's own edits, and `on_verify_fail: revert` restores only \
-                 those: send the edits and `verify` in one `apply`. To roll back an earlier apply, use \
-                 `undo` (that apply needs `journal: true`)"
+                "`verify` checks only this call's own edits, so with no edits it runs nothing and reverts \
+                 nothing. Next time send the edits and `verify` in one `apply`. Files an earlier apply \
+                 already wrote stay written: `undo` reverts only an apply that set `journal: true`; \
+                 otherwise restore them with an apply whose edits put the previous text back (re-probe \
+                 the files first for current tags)"
             );
         }
         if self.edits.is_none() && self.each.is_none() && self.replace.is_none() {

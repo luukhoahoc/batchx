@@ -1666,6 +1666,31 @@ fn verify_without_edits_is_refused_with_a_hint_and_runs_nothing() {
 }
 
 #[test]
+fn verify_only_after_an_unverified_apply_keeps_its_writes_and_says_so() {
+    use serde_json::json;
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a", "one\n");
+    // The first apply writes without `verify`, so it has no journal and nothing to revert it.
+    let (code, _, err) = batchx(
+        &["apply"],
+        &json!({"root": root(&d), "edits": [{"file": "a", "ops": [{"old": "one", "new": "two"}]}]})
+            .to_string(),
+    );
+    assert_eq!(code, 0, "{err}");
+    let (code, _, err) = batchx(
+        &["apply"],
+        &json!({"root": root(&d), "verify": ["touch ran"], "on_verify_fail": "revert"}).to_string(),
+    );
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("stay written") && err.contains("journal: true") && err.contains("re-probe"),
+        "{err}"
+    );
+    assert!(!d.path().join("ran").exists(), "verify must not run");
+    assert_eq!(read(d.path(), "a"), "two\n", "the earlier write must stay");
+}
+
+#[test]
 fn grouped_replace_rejects_invalid_paths_and_malformed_requests() {
     use serde_json::json;
     let d = tempfile::tempdir().unwrap();
