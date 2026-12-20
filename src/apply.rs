@@ -1011,7 +1011,7 @@ pub fn run(raw: &str, out: &mut dyn Write) -> Result<ExitCode> {
         }
     }
 
-    let results: Vec<Result<Staged, Vec<OpError>>> = groups.par_iter().map(stage).collect();
+    let results = stage_all(&groups);
     let mut staged = Vec::new();
     for (g, r) in groups.iter().zip(results) {
         match r {
@@ -1535,6 +1535,26 @@ fn regex_replace(
         return Err(err("empty_or_noop", "regex did not change the file".into()));
     }
     Ok((next.into_owned(), n))
+}
+
+/// Most workers at once. It bounds the threads, and how many files are read and staged together.
+const IO_WORKERS: usize = 4;
+/// Below this many files, staging stays on the calling thread: a few small reads are cheaper than
+/// starting the worker pool.
+const PARALLEL_STAGE_MIN: usize = 4;
+
+/// Stages every group in request order. A large batch runs in at most `IO_WORKERS` chunks.
+fn stage_all(groups: &[Group]) -> Vec<Result<Staged, Vec<OpError>>> {
+    if groups.len() < PARALLEL_STAGE_MIN {
+        return groups.iter().map(stage).collect();
+    }
+    groups
+        .par_chunks(groups.len().div_ceil(IO_WORKERS))
+        .map(|chunk| chunk.iter().map(stage).collect::<Vec<_>>())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
@@ -2458,7 +2478,7 @@ fn write_all(root: &Path, staged: &[Staged], durable: bool) -> Result<Written, W
     // Bound I/O fanout; no rename starts until every temporary file is ready.
     let prepared: io::Result<Vec<_>> = if staged.len() >= 32 {
         staged
-            .par_chunks(staged.len().div_ceil(4))
+            .par_chunks(staged.len().div_ceil(IO_WORKERS))
             .map(|chunk| {
                 chunk
                     .iter()
@@ -2655,5 +2675,28 @@ mod tests {
         let (id, _) = file_lock::info(&file, &meta).unwrap();
         assert!(file_matches(&path, &meta, id, b""));
         assert!(!file_matches(&path, &meta, id, b"x"));
+    }
+
+    #[test]
+    fn stage_all_keeps_request_order_serial_and_parallel() {
+        for n in [3usize, 9] {
+            let groups: Vec<Group> = (0..n)
+                .map(|i| Group {
+                    path: PathBuf::from(format!("/nonexistent-batchx-{i}")),
+                    rel: format!("f{i}"),
+                    ops: Vec::new(),
+                    origins: Vec::new(),
+                    create: None,
+                    if_match: None,
+                    delete: false,
+                    rename: None,
+                })
+                .collect();
+            let files: Vec<String> = stage_all(&groups)
+                .into_iter()
+                .map(|r| r.err().expect("a missing file fails").remove(0).file)
+                .collect();
+            assert_eq!(files, (0..n).map(|i| format!("f{i}")).collect::<Vec<_>>());
+        }
     }
 }
