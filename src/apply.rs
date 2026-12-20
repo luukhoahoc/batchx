@@ -1472,6 +1472,23 @@ fn literal_positions(
     Ok(positions)
 }
 
+/// Writes `text` with each match at `positions` replaced by `new`. `positions` must come from
+/// `literal_positions` (non-overlapping, in order), so the bytes equal `str::replace` without a
+/// second search of the text.
+fn splice_at(text: &str, positions: &[usize], old_len: usize, new: &str) -> String {
+    let capacity =
+        (text.len() + positions.len() * new.len()).saturating_sub(positions.len() * old_len);
+    let mut out = String::with_capacity(capacity);
+    let mut last = 0;
+    for &at in positions {
+        out.push_str(&text[last..at]);
+        out.push_str(new);
+        last = at + old_len;
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
 fn stale_file(file: &str) -> OpError {
     file_error(
         file,
@@ -1849,7 +1866,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
                 continue;
             }
         }
-        cur = Cow::Owned(cur.replace(old.as_str(), new.as_str()));
+        cur = Cow::Owned(splice_at(&cur, &positions, old.len(), &new));
         replacements += positions.len();
     }
 
@@ -2740,6 +2757,30 @@ mod tests {
         assert!(msg.contains("unknown field `verify`"), "{msg}");
         let shape = msg.split("Valid shape: ").nth(1).expect("shape in message");
         serde_json::from_str::<ApplyRequest>(shape).expect("the shown shape must parse");
+    }
+
+    #[test]
+    fn splice_at_matches_str_replace_for_every_literal_position() {
+        let cases = [
+            ("a-b-c", "-", "+"),
+            ("abc", "abc", ""),
+            ("x\r\ny\r\n", "\r\n", "\n"),
+            ("héllo héllo", "héllo", "hi"),
+            ("ab", "b", "bbb"),
+            ("aXbX", "X", ""),
+            ("start-mid-end", "start", "S"),
+            ("end", "d", "D"),
+        ];
+        for (text, old, new) in cases {
+            let Ok(positions) = literal_positions(text, old, "old", 0) else {
+                panic!("{old:?} overlaps in {text:?}");
+            };
+            assert_eq!(
+                splice_at(text, &positions, old.len(), new),
+                text.replace(old, new),
+                "{text:?} {old:?} -> {new:?}"
+            );
+        }
     }
 
     #[test]

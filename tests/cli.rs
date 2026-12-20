@@ -675,6 +675,27 @@ fn duplicate_entries_for_one_file_apply_in_order() {
 }
 
 #[test]
+fn literal_ops_splice_every_match_and_later_ops_see_earlier_output() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "crlf.ts", "a\r\nb\r\na\r\n");
+    write(d.path(), "lf.ts", "x x\n");
+    let (code, v) = apply(serde_json::json!({
+        "root": root(&d),
+        "edits": [
+            {"file": "crlf.ts", "ops": [
+                {"old": "a\n", "new": "ab\n", "count": "all"},
+                {"old": "ab\nb", "new": "AB\nB"}
+            ]},
+            {"file": "lf.ts", "ops": [{"old": "x", "new": "y", "count": "all"}]}
+        ]
+    }));
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["files_written"], 2);
+    assert_eq!(read(d.path(), "crlf.ts"), "AB\r\nB\r\nab\r\n");
+    assert_eq!(read(d.path(), "lf.ts"), "y y\n");
+}
+
+#[test]
 fn verify_failure_stops_chain_with_exit_3() {
     let d = tempfile::tempdir().unwrap();
     write(d.path(), "a.ts", "one\n");
