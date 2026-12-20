@@ -2318,11 +2318,29 @@ fn file_matches(path: &Path, expected: &Metadata, id: (u64, u64), bytes: &[u8]) 
     let Ok(mut file) = file_lock::open(path) else {
         return false;
     };
-    let mut current = Vec::new();
     same_file(&file, expected, id)
-        && file.read_to_end(&mut current).is_ok()
-        && current == bytes
+        && same_bytes(&mut file, bytes)
         && path_matches(path, expected, id)
+}
+
+/// Whether `file` holds exactly `bytes`. It reads in fixed chunks, so the check before a write
+/// never holds a second copy of the whole file in memory.
+fn same_bytes(file: &mut File, bytes: &[u8]) -> bool {
+    let mut chunk = [0u8; 16 * 1024];
+    let mut seen = 0;
+    loop {
+        match file.read(&mut chunk) {
+            Ok(0) => return seen == bytes.len(),
+            Ok(n) => {
+                if bytes.get(seen..seen + n) != Some(&chunk[..n]) {
+                    return false;
+                }
+                seen += n;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -2611,5 +2629,31 @@ mod tests {
         assert!(msg.contains("unknown field `verify`"), "{msg}");
         let shape = msg.split("Valid shape: ").nth(1).expect("shape in message");
         serde_json::from_str::<ApplyRequest>(shape).expect("the shown shape must parse");
+    }
+
+    #[test]
+    fn file_matches_compares_every_byte_across_chunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.txt");
+        // Larger than one 16 KiB chunk, so a difference past the first chunk is still seen.
+        let body: Vec<u8> = (0..40_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(&path, &body).unwrap();
+        let file = file_lock::open(&path).unwrap();
+        let meta = file.metadata().unwrap();
+        let (id, _) = file_lock::info(&file, &meta).unwrap();
+        assert!(file_matches(&path, &meta, id, &body));
+        let mut flipped = body.clone();
+        *flipped.last_mut().unwrap() ^= 1;
+        assert!(!file_matches(&path, &meta, id, &flipped));
+        assert!(!file_matches(&path, &meta, id, &body[..body.len() - 1]));
+        let mut longer = body.clone();
+        longer.push(0);
+        assert!(!file_matches(&path, &meta, id, &longer));
+        fs::write(&path, b"").unwrap();
+        let file = file_lock::open(&path).unwrap();
+        let meta = file.metadata().unwrap();
+        let (id, _) = file_lock::info(&file, &meta).unwrap();
+        assert!(file_matches(&path, &meta, id, b""));
+        assert!(!file_matches(&path, &meta, id, b"x"));
     }
 }
