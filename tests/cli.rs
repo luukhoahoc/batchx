@@ -814,6 +814,67 @@ fn revert_restores_every_file_deletes_created_ones_and_reports_it() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn write_error_leaves_original_file_unchanged_and_cleans_temporary_files() {
+    use std::os::unix::process::CommandExt;
+
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "a.ts", "x\n");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_batchx"));
+    cmd.args(["apply"])
+        .current_dir(d.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR {
+                return Err(std::io::Error::last_os_error());
+            }
+            let limit = libc::rlimit {
+                rlim_cur: 1,
+                rlim_max: 1,
+            };
+            if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().unwrap();
+    let req = serde_json::json!({
+        "root": root(&d),
+        "edits": [{"file": "a.ts", "ops": [{"old": "x", "new": "y".repeat(4096)}]}]
+    });
+    let mut child = child;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(req.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let code = out.status.code().unwrap_or(-1);
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| {
+        panic!(
+            "stdout not JSON: {} / {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    assert_eq!(code, 1, "{v}");
+    assert_eq!(v["status"], "write_failed", "{v}");
+    assert_eq!(v["files_written"], 0, "{v}");
+    assert_eq!(v["rolled_back"], 0, "{v}");
+    assert_eq!(read(d.path(), "a.ts"), "x\n");
+    assert_eq!(
+        fs::read_dir(d.path()).unwrap().count(),
+        1,
+        "temporary file was left behind"
+    );
+}
+
 #[test]
 fn keep_is_the_default_and_leaves_the_edit_for_a_fix_forward() {
     let d = tempfile::tempdir().unwrap();
