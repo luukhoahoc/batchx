@@ -20,6 +20,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use similar::TextDiff;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Write};
@@ -1593,16 +1594,17 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
     if looks_binary(&original) {
         return Err(vec![file_error(&g.rel, "binary_file", None)]);
     }
-    let text = String::from_utf8(original.clone()).map_err(|_| {
+    let text = std::str::from_utf8(&original).map_err(|_| {
         vec![file_error(
             &g.rel,
             "not_utf8",
             Some("use the Python path with an explicit encoding".into()),
         )]
     })?;
-    let crlf = is_pure_crlf(&text);
+    let crlf = is_pure_crlf(text);
 
-    let mut cur = text;
+    // Borrows the bytes until an op rewrites the text, so an unchanged file is never copied.
+    let mut cur = Cow::Borrowed(text);
     let mut errs = Vec::new();
     let mut replacements = 0;
     let resolved: Vec<_> = g.ops.iter().map(resolve_op).collect();
@@ -1633,7 +1635,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
     } else if !hash_ops.is_empty() {
         match crate::hashline::edit(&cur, crlf, &hash_ops) {
             Ok((next, applied)) => {
-                cur = next;
+                cur = Cow::Owned(next);
                 replacements += applied;
             }
             Err(failures) => errs.extend(failures.into_iter().map(|f| OpError {
@@ -1663,7 +1665,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
             }) => {
                 match apply_range(&cur, crlf, &from, &to, &new, lines) {
                     Ok((next, note)) => {
-                        cur = next;
+                        cur = Cow::Owned(next);
                         replacements += 1;
                         notes.extend(note.map(|n| format!("{}: {n}", g.rel)));
                     }
@@ -1684,7 +1686,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
             }) => {
                 match regex_replace(&cur, crlf, &pattern, &replacement, count, max) {
                     Ok((next, n)) => {
-                        cur = next;
+                        cur = Cow::Owned(next);
                         replacements += n;
                     }
                     Err(mut e) => {
@@ -1703,7 +1705,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
                     &jop,
                 ) {
                     Ok(next) => {
-                        cur = next;
+                        cur = Cow::Owned(next);
                         replacements += 1;
                     }
                     Err(je) => errs.push(OpError {
@@ -1803,7 +1805,7 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
                 continue;
             }
         }
-        cur = cur.replace(old.as_str(), new.as_str());
+        cur = Cow::Owned(cur.replace(old.as_str(), new.as_str()));
         replacements += positions.len();
     }
 
@@ -1815,11 +1817,12 @@ fn stage(g: &Group) -> Result<Staged, Vec<OpError>> {
         ));
     }
     if errs.is_empty() {
+        let updated = (!g.delete).then(|| cur.into_owned());
         Ok(Staged {
             path: g.path.clone(),
             rel: g.rel.clone(),
             original,
-            updated: (!g.delete).then_some(cur),
+            updated,
             mode: None,
             replacements,
             crlf,
