@@ -1563,8 +1563,13 @@ const IO_WORKERS: usize = 4;
 const PARALLEL_STAGE_MIN: usize = 4;
 
 /// Stages every group in request order. A large batch runs in at most `IO_WORKERS` chunks.
+/// Set to 1 to stage on the calling thread at any size: an off switch for the parallel path, used
+/// to split a regression between the two paths during a benchmark run.
+const SERIAL_ENV: &str = "BATCHX_SERIAL_STAGE";
+
 fn stage_all(groups: &[Group]) -> Vec<Result<Staged, Vec<OpError>>> {
-    if groups.len() < PARALLEL_STAGE_MIN {
+    let serial = std::env::var_os(SERIAL_ENV).is_some_and(|v| v == "1");
+    if serial || groups.len() < PARALLEL_STAGE_MIN {
         return groups.iter().map(stage).collect();
     }
     groups

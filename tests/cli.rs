@@ -4115,6 +4115,87 @@ fn a_no_op_or_empty_old_names_its_own_fix() {
     assert!(hint.contains("old is empty"), "{hint}");
 }
 
+/// The serial and parallel staging paths must write the same bytes and report the same errors for
+/// the same request: a CRLF file, an LF file, a no-op edit, and a miss that aborts the batch.
+#[test]
+fn serial_and_parallel_staging_agree_on_bytes_and_errors() {
+    let run = |serial: bool, dir: &Path| -> (i32, String) {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_batchx"));
+        cmd.arg("apply");
+        if serial {
+            cmd.env("BATCHX_SERIAL_STAGE", "1");
+        } else {
+            cmd.env_remove("BATCHX_SERIAL_STAGE");
+        }
+        let child = cmd
+            .current_dir(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let req = serde_json::json!({
+            "root": dir.to_string_lossy(),
+            "edits": [
+                {"file": "crlf.txt", "ops": [{"old": "one", "new": "1"}]},
+                {"file": "lf.txt", "ops": [{"old": "two", "new": "2"}]},
+                {"file": "same.txt", "ops": [{"old": "x", "new": "x"}]},
+                {"file": "miss.txt", "ops": [{"old": "absent", "new": "y"}]}
+            ]
+        });
+        let mut child = child;
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(req.to_string().as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let snapshot = |dir: &Path| -> Vec<(String, Vec<u8>)> {
+        ["crlf.txt", "lf.txt", "same.txt", "miss.txt"]
+            .iter()
+            .map(|f| (f.to_string(), fs::read(dir.join(f)).unwrap()))
+            .collect()
+    };
+    let seed = |dir: &Path| {
+        fs::write(dir.join("crlf.txt"), b"one\r\nkeep\r\n").unwrap();
+        fs::write(dir.join("lf.txt"), b"two\nkeep\n").unwrap();
+        fs::write(dir.join("same.txt"), b"x\n").unwrap();
+        fs::write(dir.join("miss.txt"), b"nothing here\n").unwrap();
+    };
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    seed(a.path());
+    seed(b.path());
+    let (code_par, out_par) = run(false, a.path());
+    let (code_ser, out_ser) = run(true, b.path());
+    // The error names the same file and kind on both paths; ids and timings are not compared.
+    let kinds = |out: &str| -> Vec<(String, String)> {
+        let v: Value = serde_json::from_str(out.trim()).unwrap_or(Value::Null);
+        v["errors"]
+            .as_array()
+            .map(|errs| {
+                errs.iter()
+                    .map(|e| {
+                        (
+                            e["file"].as_str().unwrap_or("").into(),
+                            e["kind"].as_str().unwrap_or("").into(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(code_par, code_ser, "parallel {out_par} / serial {out_ser}");
+    assert_eq!(kinds(&out_par), kinds(&out_ser), "{out_par} / {out_ser}");
+    assert_eq!(snapshot(a.path()), snapshot(b.path()));
+}
+
 #[test]
 fn argv_verify_runs_without_a_shell_and_expands_touched_once() {
     let d = tempfile::tempdir().unwrap();
