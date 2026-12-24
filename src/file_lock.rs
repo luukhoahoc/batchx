@@ -187,17 +187,67 @@ mod windows {
 #[cfg(windows)]
 pub use windows::{exclusive, info, open, publish, remove};
 
+/// Renames `tmp` over `target` and returns the handle that carries its lock. The caller holds it
+/// through `verify`, and Linux refuses to execute a file that any descriptor holds open for writing
+/// (`ETXTBSY`), so the lock moves to a read-only descriptor and the writable one closes here.
 #[cfg(unix)]
 pub fn publish(tmp: tempfile::NamedTempFile, target: &Path, replace: bool) -> io::Result<File> {
-    if replace {
+    let reader = lock_read_only(&tmp)?;
+    let writer = if replace {
         tmp.persist(target)
     } else {
         tmp.persist_noclobber(target)
     }
-    .map_err(|e| e.error)
+    .map_err(|e| e.error)?;
+    Ok(reader.unwrap_or(writer))
+}
+
+/// `None` leaves the lock on the writable handle: the file mode denies reading, or the filesystem
+/// wants write access for an exclusive lock (NFS). `tmp` still has its private name, so the moment
+/// between the two locks is not visible to another apply on the target.
+#[cfg(unix)]
+fn lock_read_only(tmp: &tempfile::NamedTempFile) -> io::Result<Option<File>> {
+    use rustix::fs::{flock, FlockOperation};
+    let Ok(reader) = open(tmp.path()) else {
+        return Ok(None);
+    };
+    flock(tmp.as_file(), FlockOperation::Unlock)?;
+    if exclusive(&reader).is_ok() {
+        return Ok(Some(reader));
+    }
+    exclusive(tmp.as_file())?;
+    Ok(None)
 }
 
 #[cfg(unix)]
 pub fn remove(path: &Path) -> io::Result<()> {
     std::fs::remove_file(path)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn publish_keeps_the_lock_whether_or_not_the_file_is_readable() {
+        let d = tempfile::tempdir().unwrap();
+        for (name, mode) in [("readable", 0o600), ("write_only", 0o200)] {
+            let tmp = tempfile::Builder::new().tempfile_in(d.path()).unwrap();
+            tmp.as_file()
+                .set_permissions(Permissions::from_mode(mode))
+                .unwrap();
+            super::exclusive(tmp.as_file()).unwrap();
+            let target = d.path().join(name);
+            let held = super::publish(tmp, &target, false).unwrap();
+            std::fs::set_permissions(&target, Permissions::from_mode(0o600)).unwrap();
+            let other = super::open(&target).unwrap();
+            assert!(
+                super::exclusive(&other).is_err(),
+                "{name}: the lock was lost"
+            );
+            drop(held);
+            assert!(super::exclusive(&other).is_ok(), "{name}");
+        }
+    }
 }

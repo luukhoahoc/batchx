@@ -606,6 +606,24 @@ fn crlf_file_keeps_crlf_with_lf_anchor() {
     );
 }
 
+// Linux refuses to execute a file that any descriptor holds open for writing, and batchx keeps
+// each published file locked through `verify`, so that lock must sit on a read-only descriptor.
+#[cfg(unix)]
+#[test]
+fn verify_can_execute_a_script_the_same_call_wrote() {
+    use serde_json::json;
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), "old.sh", "#!/bin/sh\necho one\n");
+    std::fs::set_permissions(d.path().join("old.sh"), PermissionsExt::from_mode(0o755)).unwrap();
+    let (code, v) = apply(json!({"root":root(&d), "edits":[
+        {"file":"old.sh", "ops":[{"old":"echo one", "new":"echo two"}]},
+        {"file":"new.sh", "create":"#!/bin/sh\necho three\n"}
+    ], "verify":["./old.sh", "chmod +x new.sh && ./new.sh"], "on_verify_fail":"revert"}));
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(read(d.path(), "old.sh"), "#!/bin/sh\necho two\n");
+}
+
 #[cfg(unix)]
 #[test]
 fn preserves_file_mode() {
