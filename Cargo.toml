@@ -1,6 +1,6 @@
 [package]
 name = "batchx"
-version = "0.5.4"
+version = "0.5.5"
 edition = "2021"
 rust-version = "1.88"
 description = "Transactional probe/edit engine for coding agents (JSON on stdin)"
