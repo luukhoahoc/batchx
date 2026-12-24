@@ -17,6 +17,8 @@ import subprocess
 import time
 from pathlib import Path
 
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
+
 HERE = Path(__file__).resolve().parent
 FILES = {"a.ts": "const a = 1;\n", "b.ts": "const b = 2;\n", "c.ts": "const c = 3;\n"}
 

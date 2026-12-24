@@ -33,6 +33,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
+
 HERE = Path(__file__).resolve().parent
 LABEL_ROOT = "/work/repo"  # path used when counting tokens, so the temp dir name does not skew them
 VERIFY = "git diff --stat"  # every approach runs the same verify command

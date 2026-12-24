@@ -38,6 +38,8 @@ import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
+
 try:
     import tiktoken
 

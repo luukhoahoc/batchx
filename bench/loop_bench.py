@@ -18,6 +18,7 @@ exclude the model's own reasoning and the context each extra turn re-sends, so `
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import shutil
@@ -25,6 +26,8 @@ import statistics
 import subprocess
 import tempfile
 from pathlib import Path
+
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
 
 try:
     import tiktoken

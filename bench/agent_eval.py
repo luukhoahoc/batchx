@@ -49,6 +49,8 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from llm_eval import good, mutate  # noqa: E402  (same line picker and mutation as the one-shot eval)
 

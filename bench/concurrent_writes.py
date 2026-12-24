@@ -5,11 +5,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
 import tempfile
 from threading import Barrier
+
+os.environ.setdefault("BATCHX_TELEMETRY", "0")  # bench calls stay out of `batchx stats`
 
 
 def replacement(file, old, new):
