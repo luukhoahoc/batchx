@@ -5,8 +5,9 @@
 <h1 align="center">batchx</h1>
 
 <p align="center">
-  <b>Read a repo and edit many files in one request. Every edit is checked before anything is written.</b><br>
-  An edit engine for coding agents: CLI and MCP server, one Rust binary, no API key.
+  <b>Twelve files. One call. All or nothing.</b><br>
+  A coding agent edits many files in one request. Every edit is checked before the first byte is written.<br>
+  <sub>CLI and MCP server, one Rust binary, no API key.</sub>
 </p>
 
 <p align="center">
@@ -15,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-Coding agents usually edit one file per tool call: one model turn per edit, a half-applied change when an anchor has gone stale, and a cleanup job when the checker fails. batchx makes that one transaction.
+Your agent is renaming something in twelve files. Edit eight hits a line that has changed since the agent read it, and now half the repo has the new name. Coding agents usually work this way: one file per tool call, one model turn per edit, and a cleanup job when something fails. batchx makes the whole change one transaction.
 
 - **One call, many files.** Twelve one-line edits in twelve files took 2 model turns and 3.6k tokens with `apply` as the agent's edit tool, against 13 turns and 20.2k with native `str_replace` (with `probe` as well: 3.1 turns, 8.5k). One model, one repo, over MCP: [measured](bench/README.md#agentic-loop-after---surface-core).
 - **All or nothing.** Every anchor is checked before the first byte is written. A stale, ambiguous or overlapping target aborts the whole batch and names the line it probably meant.
