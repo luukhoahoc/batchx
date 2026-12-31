@@ -16,6 +16,16 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
+<p align="center">English · <a href="README.vi.md">Tiếng Việt</a></p>
+
+<p align="center">
+  <a href="assets/demo/batchx-en.mp4"><img src="assets/demo/batchx-en.webp" alt="batchx edits 12 files in one request: 2 model turns instead of 13; one anchor off and no file is written" width="960"></a>
+  <br>
+  <sub><a href="assets/demo/batchx-en.mp4">Watch the 44-second film with sound</a> · music: "Tech Live" by Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, slowed from 124 to 120 BPM and mixed with effects</sub>
+</p>
+
+The numbers in the film come from a separate run on 31 Dec 2026 (batchx 0.5.5, `cx/gpt-6-luna`, 24 runs per arm, `bench/agent_eval.py --suite hard --only bulk --arms edit,native`): 2 turns and 4.7k tokens with 22/24 correct, against 13.1 turns and 20.9k tokens with 24/24 correct using native file tools. The text below quotes the earlier published run.
+
 Your agent is renaming something in twelve files. Edit eight hits a line that has changed since the agent read it, and now half the repo has the new name. Coding agents usually work this way: one file per tool call, one model turn per edit, and a cleanup job when something fails. batchx makes the whole change one transaction.
 
 - **One call, many files.** Twelve one-line edits in twelve files took 2 model turns and 3.6k tokens with `apply` as the agent's edit tool, against 13 turns and 20.2k with native `str_replace` (with `probe` as well: 3.1 turns, 8.5k). One model, one repo, over MCP: [measured](bench/README.md#agentic-loop-after---surface-core).
