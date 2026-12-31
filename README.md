@@ -19,9 +19,9 @@
 <p align="center">English · <a href="README.vi.md">Tiếng Việt</a></p>
 
 <p align="center">
-  <a href="assets/demo/batchx-en.mp4"><img src="assets/demo/batchx-en.webp" alt="batchx edits 12 files in one request: 2 model turns instead of 13; one anchor off and no file is written" width="960"></a>
+  <a href="https://cdn.jsdelivr.net/gh/LuuKhoaHoc/batchx@a884af144a300dc8d1b129b314cb4e1a0ccb8645/assets/demo/batchx-en.mp4"><img src="assets/demo/batchx-en.webp" alt="batchx edits 12 files in one request: 2 model turns instead of 13; one anchor off and no file is written" width="960"></a>
   <br>
-  <sub><a href="assets/demo/batchx-en.mp4">Watch the 44-second film with sound</a> · music: "Tech Live" by Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, slowed from 124 to 120 BPM and mixed with effects</sub>
+  <sub><a href="https://cdn.jsdelivr.net/gh/LuuKhoaHoc/batchx@a884af144a300dc8d1b129b314cb4e1a0ccb8645/assets/demo/batchx-en.mp4">Watch the 44-second film with sound</a> · music: "Tech Live" by Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, slowed from 124 to 120 BPM and mixed with effects</sub>
 </p>
 
 The numbers in the film come from a separate run on 31 Dec 2026 (batchx 0.5.5, `cx/gpt-6-luna`, 24 runs per arm, `bench/agent_eval.py --suite hard --only bulk --arms edit,native`): 2 turns and 4.7k tokens with 22/24 correct, against 13.1 turns and 20.9k tokens with 24/24 correct using native file tools. The text below quotes the earlier published run.

@@ -19,9 +19,9 @@
 </p>
 
 <p align="center">
-  <a href="assets/demo/batchx-vi.mp4"><img src="assets/demo/batchx-vi.webp" alt="batchx sửa 12 file trong một request: 2 lượt model thay vì 13; một mốc bị lệch thì không file nào được ghi" width="960"></a>
+  <a href="https://cdn.jsdelivr.net/gh/LuuKhoaHoc/batchx@a884af144a300dc8d1b129b314cb4e1a0ccb8645/assets/demo/batchx-vi.mp4"><img src="assets/demo/batchx-vi.webp" alt="batchx sửa 12 file trong một request: 2 lượt model thay vì 13; một mốc bị lệch thì không file nào được ghi" width="960"></a>
   <br>
-  <sub><a href="assets/demo/batchx-vi.mp4">Xem phim 44 giây có tiếng</a> · nhạc: “Tech Live”, Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, chỉnh nhịp 124 → 120 BPM và trộn thêm tiếng động</sub>
+  <sub><a href="https://cdn.jsdelivr.net/gh/LuuKhoaHoc/batchx@a884af144a300dc8d1b129b314cb4e1a0ccb8645/assets/demo/batchx-vi.mp4">Xem phim 44 giây có tiếng</a> · nhạc: “Tech Live”, Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, chỉnh nhịp 124 → 120 BPM và trộn thêm tiếng động</sub>
 </p>
 
 Số trong phim là một lần đo riêng ngày 31/12/2026 (batchx 0.5.5, `cx/gpt-6-luna`, mỗi cách 24 lần, `bench/agent_eval.py --suite hard --only bulk --arms edit,native`): 2 lượt và 4,7k token, đúng 22/24, so với 13,1 lượt và 20,9k token, đúng 24/24, khi dùng tool file có sẵn. Phần chữ bên dưới dẫn lần đo đã công bố trước đó.
